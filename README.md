@@ -1,149 +1,198 @@
-# Pitch Deck Analyzer
+# Pitch Deck Classifier
 
-This is a full-stack application for analyzing and ranking pitch decks. The application has a React frontend and a Python Flask backend. The backend processes PDF pitch decks and ranks them based on analysis criteria, while the frontend provides a user-friendly interface for uploading, analyzing, and managing pitch decks.
+Score startup pitch decks with a two-round venture rubric. Upload a PDF, extract the text, and review structured scores for team, market, product, impact, and the investment case.
 
-## Table of Contents
-1. [Prerequisites](#prerequisites)
-2. [Project Setup](#project-setup)
-3. [Backend - Python Flask Setup](#backend---python-flask-setup)
-4. [Frontend - React Setup](#frontend---react-setup)
-5. [Running the Application](#running-the-application)
-6. [API Endpoints](#api-endpoints)
-7. [Usage](#usage)
-8. [Troubleshooting](#troubleshooting)
+[![Licence: MIT](https://img.shields.io/github/license/Hum2a/pitch-deck-classifier)](LICENSE)
 
----
+The React client uploads decks to Firebase Storage. A Flask API downloads each PDF, sends the text to OpenAI (`gpt-4-turbo`), and writes JSON results back to Storage. Round 1 is a first-pass scorecard. Round 2 is a stricter pass on team, market, and product for decks you have already marked successful.
 
-## Prerequisites
+Maintained by [Humza Butt](https://github.com/Hum2a).
 
-To run this application, you need:
-- [Node.js](https://nodejs.org/en/download/) (for React frontend)
-- [Python 3.x](https://www.python.org/downloads/) (for Flask backend)
-- [MongoDB](https://www.mongodb.com/try/download/community) (for data storage)
-- [pip](https://pip.pypa.io/en/stable/installation/) (Python package manager)
+## Contents
 
-## Project Setup
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Getting started](#getting-started)
+- [Scripts](#scripts)
+- [Project structure](#project-structure)
+- [Usage](#usage)
+- [Deployment](#deployment)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [Licence](#licence)
+- [Contact](#contact)
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/your-repository-url/pitch-deck-analyzer.git
-   cd pitch-deck-analyzer
-   ```
+## Features
 
-2. The project structure should look like this:
-   ```
-   pitch-deck-analyzer/
-   ├── backend/       # Python Flask backend
-   └── frontend/      # React frontend
-   ```
+- Upload one or more PDFs from the browser into Firebase Storage, with progress and delete
+- Round 1 overview: geography, industry, stage, and an overall score out of 10
+- Round 1 scorecard across Team, Market, Product/Technology, Impact, and Investment Opportunity
+- Widgets to read analyses, overviews, raw model responses, and a side-by-side compare view
+- Round 2 page with a longer rubric (higher TAM bar, founder-market fit, defensibility, and related checks)
+- Local JSON copies plus Firebase copies of every saved result
+- A sync check that diffs local Round 1 files against the bucket
 
-## Backend - Python Flask Setup
+## Tech stack
 
-1. **Navigate to the backend directory**:
-   ```bash
-   cd backend
-   ```
+| Layer | Choice |
+| --- | --- |
+| UI | React 18, React Router 6, Material UI 6, Axios |
+| Files in the browser | Firebase JS SDK (Storage) |
+| API | Flask 2.0, Flask-CORS, Gunicorn |
+| PDF text | pdfminer.six |
+| Model | OpenAI Chat Completions, `gpt-4-turbo`, Python SDK 0.27 |
+| Config | python-dotenv, `REACT_APP_*` variables |
 
-2. **Install dependencies**:
-   - Set up a virtual environment (optional but recommended):
-     ```bash
-     python -m venv venv
-     source venv/bin/activate  # On Windows, use `venv\Scripts\activate`
-     ```
-   - Install Python packages:
-     ```bash
-     pip install -r requirements.txt
-     ```
+The API does not use MongoDB. Persistence is Firebase Storage plus local folders created at startup.
 
-3. **Configure MongoDB**:
-   - Ensure MongoDB is running on your system.
-   - In `app.py`, adjust the MongoDB connection string as needed:
-     ```python
-     client = MongoClient("mongodb://localhost:27017/")
-     ```
+## Getting started
 
-4. **Set up OpenAI API Key**:
-   - Add your OpenAI API key in `app.py`:
-     ```python
-     openai.api_key = "YOUR_OPENAI_API_KEY"
-     ```
+### Prerequisites
 
-5. **Run the Flask server**:
-   ```bash
-   python app.py
-   ```
-   - The server should start on `http://localhost:5000`.
+- Git
+- Node.js 18+ and npm
+- Python 3.11 (3.10 or newer should install the pinned requirements)
+- A Firebase project with Storage
+- An OpenAI API key allowed to call `gpt-4-turbo`
 
-## Frontend - React Setup
+### Install
 
-1. **Navigate to the frontend directory**:
-   ```bash
-   cd ../frontend
-   ```
+```bash
+git clone https://github.com/Hum2a/pitch-deck-classifier.git
+cd pitch-deck-classifier
+```
 
-2. **Install dependencies**:
-   ```bash
-   npm install
-   ```
+```bash
+cd flask-server
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
 
-3. **Configure API URL**:
-   - In the frontend source code, ensure all API calls point to `http://localhost:5000` (default Flask server URL).
+On Windows, activate with `venv\Scripts\activate`. Create this environment locally. `flask-server/.gitignore` ignores `venv/`, and a virtual environment that is already in the git tree should not be the one you run.
 
-4. **Run the React application**:
-   ```bash
-   npm start
-   ```
-   - The React app should start on `http://localhost:3000`.
+```bash
+cd ../client
+npm install
+```
 
-## Running the Application
+### Environment variables
 
-With both backend and frontend running:
-- Go to `http://localhost:3000` in your browser to view the application.
-- The frontend communicates with the backend at `http://localhost:5000` for API requests.
+Create `flask-server/.env`:
 
-## API Endpoints
+```bash
+OPENAI_API_KEY=your-openai-key
+FIREBASE_CREDENTIALS_PATH=./your-service-account.json
+FIREBASE_STORAGE_BUCKET=your-project.firebasestorage.app
+PORT=5000
+```
 
-The backend provides several endpoints for interacting with the pitch decks:
+If `FIREBASE_CREDENTIALS_PATH` is unset, the server looks for a service-account JSON beside `app.py`. If `FIREBASE_STORAGE_BUCKET` is unset, it uses `pitchdeckclassifier.firebasestorage.app`. The process raises `ValueError` and exits when the credential file is missing. Files matching `*-firebase-adminsdk-*.json` are listed in `flask-server/.gitignore`. Do not commit them.
 
-- **File Upload and Analysis**:
-  - `POST /api/upload`: Upload a new pitch deck (PDF).
-  - `POST /api/analyze`: Analyze an uploaded pitch deck.
-  - `POST /api/round_two_analysis`: Run a detailed analysis on pitch decks.
-  
-- **File Management**:
-  - `GET /api/local-uploads`: List all locally stored uploads.
-  - `DELETE /api/delete/<filename>`: Delete an uploaded file by filename.
-  
-- **Analysis Retrieval and Ranking**:
-  - `GET /api/r2_analyses`: Retrieve all Round 2 analysis files.
-  - `GET /api/r2_analyses/<filename>`: Retrieve the analysis details of a specific pitch deck.
-  
+Create `client/.env.local`:
+
+```bash
+REACT_APP_FIREBASE_API_KEY=
+REACT_APP_FIREBASE_AUTH_DOMAIN=
+REACT_APP_FIREBASE_PROJECT_ID=
+REACT_APP_FIREBASE_STORAGE_BUCKET=
+REACT_APP_FIREBASE_MESSAGING_SENDER_ID=
+REACT_APP_FIREBASE_APP_ID=
+REACT_APP_FIREBASE_MEASUREMENT_ID=
+```
+
+Fill these from the Firebase web app settings for your project. `client/.gitignore` ignores `.env.local`. The API origin is not one of these variables: `client/src/config.js` uses `http://localhost:5000` in development and `https://pitch-deck-classifier.onrender.com` in a production build.
+
+Browser uploads also need Storage CORS. `cors.json` in the repo root is a permissive policy you can apply with `gsutil`. Flask itself only allows the origin `http://localhost:3000`.
+
+### Run
+
+Terminal A, from `flask-server/` with the virtual environment active:
+
+```bash
+python app.py
+```
+
+Terminal B, from `client/`:
+
+```bash
+npm start
+```
+
+Open [http://localhost:3000](http://localhost:3000). The API listens on [http://localhost:5000](http://localhost:5000).
+
+## Scripts
+
+| Where | Command | What it does |
+| --- | --- | --- |
+| `client/` | `npm start` | Development server with reload |
+| `client/` | `npm test` | Jest (`react-scripts test`) |
+| `client/` | `npm run build` | Static bundle in `client/build` |
+| `flask-server/` | `python app.py` | API on `0.0.0.0:$PORT` (default 5000) |
+| `flask-server/` | `gunicorn --bind 0.0.0.0:${PORT:-5000} app:app` | Production-style API process |
+
+There is no root `package.json` script. Run each app from its own directory.
+
+## Project structure
+
+```text
+pitch-deck-classifier/
+├── client/                  React application
+│   ├── public/              CRA index.html and icons
+│   └── src/
+│       ├── pages/           Home and Round 2
+│       ├── components/      Upload form, Omni widget, Round 2 panels
+│       ├── config.js        API origin
+│       └── firebaseconfig.js
+├── flask-server/
+│   ├── app.py               Routes, prompts, Firebase and OpenAI calls
+│   └── requirements.txt
+├── cors.json                Firebase Storage CORS document
+├── docs/                    Architecture, API, scoring, development, deployment
+└── LICENSE
+```
+
+At runtime the API also creates `uploads/`, `analyses/`, `overviews/`, `responses/`, `r1_successful_pitchdecks/`, `r2_analysis/`, and `r2_response/` in the working directory.
+
 ## Usage
 
-1. **Upload Pitch Decks**:
-   - Use the upload form on the frontend to select and upload PDF files.
+1. Start both processes and open the home page.
+2. Choose one or more PDFs. Optionally type a file name; otherwise the original name is kept. Upload sends each file to Storage under `uploads/<name>.pdf`.
+3. Run analysis on a stored deck. The client calls `POST /api/analyze-firebase` with the file name. The server downloads the PDF, scores it, and stores JSON.
+4. Use the Omni widget to switch between Analysis, Overview, Responses, and Compare.
+5. When a deck should go to the second pass, place it in the Storage prefix `successful_pitchdecks/` and open **Round 2**. Round 2 calls `POST /api/round_two_analysis`.
+6. Delete a deck from the upload list when you are finished with it. Collection delete routes clear the local JSON folders. They do not, by themselves, empty the bucket.
 
-2. **Analyze Pitch Decks**:
-   - Click the **Analyze** button on individual files to run an analysis on a specific pitch deck.
-   - Click the **Analyze All** button to analyze all uploaded pitch decks in one go.
+The rubric for both rounds is written up in [docs/scoring-criteria.md](docs/scoring-criteria.md).
 
-3. **View Rankings**:
-   - The frontend displays a ranked list of pitch decks based on analysis scores.
+Only upload decks you are allowed to send to OpenAI and store in your Firebase project.
 
-4. **Delete Files**:
-   - Delete individual files by clicking the **Delete** button.
-   - Delete all files by clicking the **Delete All** button.
+## Deployment
 
-## Troubleshooting
+Build the client with `npm run build` and host `client/build` as a static site. Run the API with gunicorn, bound to `0.0.0.0:$PORT`, from `flask-server/`. Set the same environment variables as local development on the host, including a service-account file that is not in git.
 
-1. **Backend Errors**:
-   - Check if MongoDB is running.
-   - Confirm the OpenAI API key is correctly configured.
-   - Check Flask server logs for errors.
+`npm run build` points the UI at `https://pitch-deck-classifier.onrender.com`. Deploy the Flask app to that host, or edit `client/src/config.js`, before sharing a production bundle. Hosting details, Storage prefixes, and the CORS limit are in [docs/deployment.md](docs/deployment.md).
 
-2. **Frontend Errors**:
-   - Ensure the frontend API URLs are correct.
-   - Check console logs in the browser for debugging.
+Screenshots are omitted. Run the app locally to see the current UI.
 
-3. **CORS Issues**:
-   - If CORS errors occur, ensure `flask-cors` is installed and properly configured in `app.py`.
+## Documentation
+
+| Guide | Contents |
+| --- | --- |
+| [docs/architecture.md](docs/architecture.md) | How the browser, API, and bucket divide the work |
+| [docs/development.md](docs/development.md) | Local setup in more detail |
+| [docs/api.md](docs/api.md) | HTTP routes |
+| [docs/scoring-criteria.md](docs/scoring-criteria.md) | Round 1 and Round 2 questions |
+| [docs/deployment.md](docs/deployment.md) | Static client, gunicorn, Firebase |
+
+## Contributing
+
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Security reports go to the maintainer in private; see [SECURITY.md](SECURITY.md). Questions about setup are covered in [SUPPORT.md](SUPPORT.md).
+
+## Licence
+
+[MIT](LICENSE). Copyright (c) 2026 Humza Butt.
+
+## Contact
+
+Humza Butt — GitHub [@Hum2a](https://github.com/Hum2a) — repository [Hum2a/pitch-deck-classifier](https://github.com/Hum2a/pitch-deck-classifier).

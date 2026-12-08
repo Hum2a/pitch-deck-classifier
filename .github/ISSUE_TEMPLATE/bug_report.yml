@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in the classifier is broken or misleading.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time to report this. Do not paste API keys, Firebase service-account JSON, or pitch-deck contents that are not yours to share.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened
+      description: What you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start the Flask server and the React client
+        2. Upload a PDF from the home page
+        3. Run analysis
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - React client
+        - Flask API
+        - Firebase Storage
+        - OpenAI analysis
+        - Round 2
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: "OS, Python version, Node version, local or hosted"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Redact secrets before pasting.
+      render: shell
